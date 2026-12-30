@@ -69,6 +69,19 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         hookData: HookData,
         packageArgumentIndex: Int,
         findCallingUid: () -> Int?,
+    ) = cachePackageArgumentHidingResult(
+        frame,
+        hookData,
+        packageArgumentIndex,
+        findCallingUid,
+    ) { it == null }
+
+    inline fun cachePackageArgumentHidingResult(
+        frame: EmulatedStackFrame,
+        hookData: HookData,
+        packageArgumentIndex: Int,
+        findCallingUid: () -> Int?,
+        isResultMissing: (Any?) -> Boolean,
     ) {
         val callingUid = findCallingUid()
         if (callingUid == null || callingUid == Constants.UID_SYSTEM) return
@@ -79,8 +92,49 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         dataHolder.putPackageArgumentHidingCache(
             callingUid,
             targetApp,
-            hookData.result == null,
+            isResultMissing(hookData.result),
         )
+    }
+
+    inline fun isPackageHidden(
+        callingUid: Int?,
+        targetApp: String?,
+        findCallingApps: (Int) -> Array<String>?,
+    ): Boolean {
+        if (callingUid == null || callingUid == Constants.UID_SYSTEM || targetApp == null) {
+            return false
+        }
+
+        val cached = dataHolder.shouldHideFromUid(callingUid, targetApp)
+        if (cached != null) return cached
+
+        val callingApps = findCallingApps(callingUid)
+        val caller = callingApps?.firstOrNull { service.shouldHide(it, targetApp) }
+        val cacheCaller = caller ?: callingApps?.firstOrNull()
+        if (cacheCaller != null) {
+            dataHolder.putShouldHideUidCache(
+                callingUid,
+                cacheCaller,
+                targetApp,
+                shouldHide = caller != null,
+            )
+        }
+
+        return caller != null
+    }
+
+    inline fun applyPackageHidingResult(
+        hookData: HookData,
+        findCallingUid: () -> Int?,
+        findTargetApp: () -> String?,
+        findCallingApps: (Int) -> Array<String>?,
+    ) {
+        val hidden = isPackageHidden(
+            findCallingUid(),
+            findTargetApp(),
+            findCallingApps,
+        )
+        hookData.result = hookData.result == true || hidden
     }
 
     inline fun applyPackageHidingLambda(

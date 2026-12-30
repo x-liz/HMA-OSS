@@ -116,19 +116,61 @@ open class PmsHookTarget33 : PmsHookTargetBase() {
                 },
             )
 
-            hookBefore(
+            hookBeforeNAfter(
+                COMPUTER_ENGINE_CLASS,
+                "getPackageUid",
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { Binder.getCallingUid() },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { Binder.getCallingUid() },
+                    ) { it == -1 }
+                },
+            )
+
+            hookBeforeNAfter(
+                COMPUTER_ENGINE_CLASS,
+                "getPackageGids",
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { Binder.getCallingUid() },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { Binder.getCallingUid() },
+                    )
+                },
+            )
+
+            hookAfter(
                 APPS_FILTER_IMPL_CLASS,
                 "shouldFilterApplication",
-            ) { methodName, frame, hookData ->
-                applyPackageHiding(
-                    methodName,
+            ) { _, frame, hookData ->
+                applyPackageHidingResult(
                     hookData,
                     { frame.getArgument(2) as? Int },
                     { getPackageNameFromPackageSettings(frame.getArgument(4)) },
                     {
                         getPackagesForUidCE(frame.getArgument(1) /* CE */, it)
                     },
-                    true,
                 )
             }
         }
