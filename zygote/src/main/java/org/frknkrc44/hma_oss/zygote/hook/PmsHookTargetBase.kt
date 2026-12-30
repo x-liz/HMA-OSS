@@ -41,23 +41,25 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         if (callingUid == null || callingUid == Constants.UID_SYSTEM) return
 
         val targetApp = frame.getArgument(packageArgumentIndex) as? String ?: return
-        logV(TAG) { "@$methodName incoming query: $callingUid => $targetApp" }
-        if (dataHolder.shouldHideFromUid(callingUid, targetApp) == true) {
-            frame.setArgument(packageArgumentIndex, Constants.MISSING_PACKAGE_NAME)
-            service.increasePMFilterCount(callingUid)
-            logD(TAG) { "@$methodName caller cache: $callingUid, target: $targetApp" }
-            return
+        val cached = dataHolder.shouldHideFromUid(callingUid, targetApp)
+        val isHidden = cached ?: run {
+            val callingApps = findCallingApps(callingUid)
+            val caller = callingApps?.firstOrNull { service.shouldHide(it, targetApp) }
+            val cacheCaller = caller ?: callingApps?.firstOrNull()
+            if (cacheCaller != null) {
+                dataHolder.putShouldHideUidCache(
+                    callingUid,
+                    cacheCaller,
+                    targetApp,
+                    shouldHide = caller != null,
+                )
+            }
+            if (caller != null) service.increasePMFilterCount(caller)
+            caller != null
         }
 
-        val callingApps = findCallingApps(callingUid)
-        val caller = callingApps?.firstOrNull { service.shouldHide(it, targetApp) }
-        if (caller != null) {
-            logD(TAG) { "@$methodName caller: $callingUid $caller, target: $targetApp" }
+        if (isHidden) {
             frame.setArgument(packageArgumentIndex, Constants.MISSING_PACKAGE_NAME)
-            val last = lastFilteredApp.getAndSet(caller)
-            if (last != caller) logI(TAG) { "@$methodName: query from $caller" }
-            dataHolder.putShouldHideUidCache(callingUid, caller, targetApp)
-            service.increasePMFilterCount(caller)
         }
     }
 

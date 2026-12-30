@@ -7,9 +7,16 @@ import icu.nullptr.hidemyapplist.common.RiskyPackageUtils
 import java.util.concurrent.ConcurrentHashMap
 
 class HMAServiceDataHolder {
+    companion object {
+        private const val MAX_NEGATIVE_UID_CACHE_ENTRIES = 256
+    }
+
     private val filterCountLock = Any()
 
-    private data class UidEntry(val caller: String, val queries: MutableSet<String>)
+    private data class UidEntry(
+        val caller: String,
+        val queries: MutableMap<String, Boolean> = ConcurrentHashMap(),
+    )
 
     private val uidHideCache = ConcurrentHashMap<Int, UidEntry>()
 
@@ -48,13 +55,19 @@ class HMAServiceDataHolder {
     fun shouldHideFromUid(uid: Int, query: String?): Boolean? {
         if (query == null) return null
 
-        return uidHideCache[uid]?.queries?.contains(query) == true
+        return uidHideCache[uid]?.queries?.get(query)
     }
 
-    fun putShouldHideUidCache(uid: Int, caller: String, query: String) {
-        uidHideCache.computeIfAbsent(uid) {
-            UidEntry(caller, ConcurrentHashMap.newKeySet())
-        }.queries.add(query)
+    fun putShouldHideUidCache(
+        uid: Int,
+        caller: String,
+        query: String,
+        shouldHide: Boolean = true,
+    ) {
+        val entry = uidHideCache.computeIfAbsent(uid) { UidEntry(caller) }
+        if (!shouldHide && entry.queries.size >= MAX_NEGATIVE_UID_CACHE_ENTRIES) return
+
+        entry.queries[query] = shouldHide
     }
 
     fun clearUidCache() {
