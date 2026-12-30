@@ -21,9 +21,18 @@ fun String.execute(currentWorkingDir: File = file("./")): String {
 }
 
 val localProperties = Properties()
-localProperties.load(file("local.properties").inputStream())
+val localPropertiesFile = file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(localPropertiesFile.inputStream())
+}
+val signingProperties = Properties()
+val signingPropertiesFile = file("keystore.properties")
+if (signingPropertiesFile.exists()) {
+    signingProperties.load(signingPropertiesFile.inputStream())
+}
 val ciBuild = providers.environmentVariable("CI").isPresent
-val officialBuild = localProperties.getProperty("officialBuild", "false") == "true"
+val officialBuild = (localProperties.getProperty("officialBuild")
+    ?: signingProperties.getProperty("officialBuild", "false")) == "true"
 extra["officialBuild"] = officialBuild
 
 val crowdinProjectId: String = localProperties.getProperty("crowdinProjectId", "")
@@ -114,15 +123,23 @@ tasks.register("clean", Delete::class) {
 }
 
 fun Project.createProvidedSigningConfig(android: CommonExtension): ApkSigningConfig? {
-    val keystorePath = localProperties.getProperty("fileDir") ?: return null
+    val keystorePath = localProperties.getProperty("fileDir")?.takeIf { it.isNotBlank() }
+        ?: signingProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+        ?: return null
+    val keystoreFile = java.io.File(keystorePath).let {
+        if (it.isAbsolute) it else rootProject.file(keystorePath)
+    }
 
-    logger.lifecycle("Using provided signing key")
+    logger.lifecycle("Using provided signing key: $keystoreFile")
 
     return android.signingConfigs.create("config").apply {
-        storeFile = file(keystorePath)
-        storePassword = localProperties.getProperty("storePassword")
-        keyAlias = localProperties.getProperty("keyAlias")
-        keyPassword = localProperties.getProperty("keyPassword")
+        storeFile = keystoreFile
+        storePassword = localProperties.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+            ?: signingProperties.getProperty("storePassword")
+        keyAlias = localProperties.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+            ?: signingProperties.getProperty("keyAlias")
+        keyPassword = localProperties.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+            ?: signingProperties.getProperty("keyPassword")
     }
 }
 

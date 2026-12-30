@@ -42,16 +42,37 @@ jobs:
           java-version: '21'
 
       - name: Write key
+        id: signing
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        env:
+          KEY_STORE: ${{ secrets.KEY_STORE }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ALIAS_KEY_PASSWORD }}
+          CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+          CROWDIN_API_TOKEN: ${{ secrets.CROWDIN_LIST_MEMBERS_API_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ secrets.TELEGRAM_CHANNEL }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
         run: |
-          echo officialBuild=true >> local.properties
-          echo storePassword='${{ secrets.KEY_STORE_PASSWORD }}' >> local.properties
-          echo keyAlias='${{ secrets.ALIAS }}' >> local.properties
-          echo keyPassword='${{ secrets.ALIAS_KEY_PASSWORD }}' >> local.properties
-          echo fileDir=`pwd`/key.jks >> local.properties
-          echo crowdinProjectId='${{ secrets.CROWDIN_PROJECT_ID }}' >> local.properties
-          echo crowdinApiKey='${{ secrets.CROWDIN_LIST_MEMBERS_API_TOKEN }}' >> local.properties
-          echo "${{ secrets.KEY_STORE }}" | base64 --decode > key.jks
+          if [ -n "$KEY_STORE" ]; then
+            echo officialBuild=true >> local.properties
+            echo storePassword="$KEY_STORE_PASSWORD" >> local.properties
+            echo keyAlias="$KEY_ALIAS" >> local.properties
+            echo keyPassword="$KEY_PASSWORD" >> local.properties
+            echo fileDir=`pwd`/key.jks >> local.properties
+            echo "$KEY_STORE" | base64 --decode > key.jks
+          fi
+
+          if [ -n "$CROWDIN_API_TOKEN" ]; then
+            echo crowdinProjectId="$CROWDIN_PROJECT_ID" >> local.properties
+            echo crowdinApiKey="$CROWDIN_API_TOKEN" >> local.properties
+          fi
+
+          if [ -n "$TELEGRAM_CHANNEL" ] && [ -n "$TELEGRAM_TOKEN" ]; then
+            echo "has_telegram=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_telegram=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Cache gradle
         uses: actions/cache@v6
@@ -71,12 +92,20 @@ jobs:
         run: |
           ./gradlew :app:assemble
           echo "translatorsJson=$(find app/build/generated -name translators.json -print -quit)" >> $GITHUB_OUTPUT
+          echo "releaseAPK=$(ls app/build/outputs/apk/release/*.apk)" >> $GITHUB_OUTPUT
 
       - name: Upload APK mappings
         uses: actions/upload-artifact@v7
         with:
           name: app-mappings
           path: "app/build/outputs/mapping/release"
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          name: HMA-OSS-release-apk
+          path: app/build/outputs/apk/release/*.apk
 
       - name: Build module
         id: buildModule
@@ -116,13 +145,14 @@ jobs:
           name: oss-${{ steps.buildModule.outputs.ossNum }}
           body: ${{ github.event.head_commit.message }}
           files: |
+            ${{ steps.buildAPK.outputs.releaseAPK }}
             ${{ steps.buildModule.outputs.releaseFile }}
             ${{ steps.buildModule.outputs.debugFile }}
             ${{ steps.buildAPK.outputs.translatorsJson }}
           tag_name: oss-${{ steps.buildModule.outputs.ossNum }}
 
       - name: Post to channel
-        if: ${{ github.event_name != 'pull_request' && success() && github.ref == 'refs/heads/master' }}
+        if: ${{ github.event_name != 'pull_request' && success() && github.ref == 'refs/heads/master' && steps.signing.outputs.has_telegram == 'true' }}
         env:
           CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL }}
           BOT_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
