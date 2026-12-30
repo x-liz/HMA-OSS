@@ -64,35 +64,57 @@ open class PmsHookTarget33 : PmsHookTargetBase() {
                 }
             }
 
-            hookBefore(
+            hookBeforeNAfter(
                 COMPUTER_ENGINE_CLASS,
                 "getPackageInfoInternal",
-            ) { methodName, frame, _ ->
-                val args = frame.dumpArgs()
+                hookBefore = { methodName, frame, _ ->
+                    val args = frame.dumpArgs()
 
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { args.firstOrNullWithType() },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { args.firstOrNullWithType() },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    val args = frame.dumpArgs()
 
-            hookBefore(
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { args.firstOrNullWithType() },
+                    )
+                },
+            )
+
+            hookBeforeNAfter(
                 COMPUTER_ENGINE_CLASS,
                 "getApplicationInfoInternal",
-            ) { methodName, frame, _ ->
-                val args = frame.dumpArgs()
+                hookBefore = { methodName, frame, _ ->
+                    val args = frame.dumpArgs()
 
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { args.firstOrNullWithType() },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { args.firstOrNullWithType() },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    val args = frame.dumpArgs()
+
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { args.firstOrNullWithType() },
+                    )
+                },
+            )
 
             hookBefore(
                 APPS_FILTER_IMPL_CLASS,

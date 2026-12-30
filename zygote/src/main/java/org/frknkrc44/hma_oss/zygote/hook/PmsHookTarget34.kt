@@ -19,18 +19,27 @@ class PmsHookTarget34 : PmsHookTarget33() {
             // Only 14 QPR2+ has this method
             // UPDATE: Samsung (One UI 7 / R8) inlines getArchivedPackageInternal into
             // PackageManagerService$IPackageManagerImpl.getArchivedPackage
-            hookBefore(
+            hookBeforeNAfter(
                 arrayOf(PACKAGE_MANAGER_SERVICE_CLASS, PMS_IPACKAGE_MANAGER_IMPL_CLASS),
                 arrayOf("getArchivedPackageInternal", "getArchivedPackage"),
-            ) { methodName, frame, _ ->
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { Binder.getCallingUid() },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { Binder.getCallingUid() },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { Binder.getCallingUid() },
+                    )
+                },
+            )
         }
     }
 }

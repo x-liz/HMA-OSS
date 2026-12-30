@@ -195,6 +195,26 @@ class BulkHooker {
     }
 
     inline fun hookBeforeNAfter(
+        clazzNames: Array<String>,
+        methodNames: Array<String>,
+        argumentCount: Int = PARAMETER_COUNT_UNKNOWN,
+        handleAfterThrows: Boolean = false,
+        crossinline hookBefore: (methodName: String, frame: EmulatedStackFrame, hookData: HookData) -> Unit,
+        crossinline hookAfter: (methodName: String, frame: EmulatedStackFrame, hookData: HookData) -> Unit,
+    ) = findAltMethod(clazzNames, methodNames, argumentCount)?.let { executable ->
+        addHookOnMethod(executable) { original, frame ->
+            hookBeforeNAfterCommon(
+                executable.name,
+                handleAfterThrows,
+                original,
+                frame,
+                hookBefore,
+                hookAfter,
+            )
+        }
+    }
+
+    inline fun hookBeforeNAfter(
         clazz: String,
         methodName: String,
         argumentCount: Int = PARAMETER_COUNT_UNKNOWN,
@@ -202,6 +222,25 @@ class BulkHooker {
         crossinline hookBefore: (methodName: String, frame: EmulatedStackFrame, hookData: HookData) -> Unit,
         crossinline hookAfter: (methodName: String, frame: EmulatedStackFrame, hookData: HookData) -> Unit,
     ) = addHook(clazz, methodName, argumentCount) { original, frame ->
+        hookBeforeNAfterCommon(
+            methodName,
+            handleAfterThrows,
+            original,
+            frame,
+            hookBefore,
+            hookAfter,
+        )
+    }
+
+    @PublishedApi
+    internal inline fun hookBeforeNAfterCommon(
+        methodName: String,
+        handleAfterThrows: Boolean = false,
+        original: MethodHandle,
+        frame: EmulatedStackFrame,
+        crossinline hookBefore: (methodName: String, frame: EmulatedStackFrame, hookData: HookData) -> Unit,
+        crossinline hookAfter: (methodName: String, frame: EmulatedStackFrame, hookData: HookData) -> Unit,
+    ) {
         val value = HookData()
 
         try {

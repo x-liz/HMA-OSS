@@ -14,57 +14,93 @@ class PmsHookTarget31 : PmsHookTargetBase() {
 
     override fun load() {
         hooker.apply {
-            hookBefore(
+            hookBeforeNAfter(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getPackageSetting",
-            ) { methodName, frame, _ ->
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { Binder.getCallingUid() },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { Binder.getCallingUid() },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { Binder.getCallingUid() },
+                    )
+                },
+            )
 
-            hookBefore(
+            hookBeforeNAfter(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getPackageSettingInternal",
-            ) { methodName, frame, _ ->
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { frame.getArgument(2) as? Int },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { frame.getArgument(2) as? Int },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { frame.getArgument(2) as? Int },
+                    )
+                },
+            )
 
-            hookBefore(
+            hookBeforeNAfter(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getPackageInfoInternal",
-            ) { methodName, frame, _ ->
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { frame.getArgument(4) as? Int },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { frame.getArgument(4) as? Int },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { frame.getArgument(4) as? Int },
+                    )
+                },
+            )
 
-            hookBefore(
+            hookBeforeNAfter(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getApplicationInfoInternal",
-            ) { methodName, frame, _ ->
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { frame.getArgument(3) as? Int },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { frame.getArgument(3) as? Int },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { frame.getArgument(3) as? Int },
+                    )
+                },
+            )
 
             hookBefore(
                 APPS_FILTER_CLASS,

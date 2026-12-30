@@ -41,26 +41,40 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         if (callingUid == null || callingUid == Constants.UID_SYSTEM) return
 
         val targetApp = frame.getArgument(packageArgumentIndex) as? String ?: return
-        val cached = dataHolder.shouldHideFromUid(callingUid, targetApp)
+        val cached = dataHolder.getPackageArgumentHidingCache(callingUid, targetApp)
         val isHidden = cached ?: run {
-            val callingApps = findCallingApps(callingUid)
-            val caller = callingApps?.firstOrNull { service.shouldHide(it, targetApp) }
-            val cacheCaller = caller ?: callingApps?.firstOrNull()
-            if (cacheCaller != null) {
-                dataHolder.putShouldHideUidCache(
-                    callingUid,
-                    cacheCaller,
-                    targetApp,
-                    shouldHide = caller != null,
-                )
+            val caller = findCallingApps(callingUid)?.firstOrNull {
+                service.shouldHide(it, targetApp)
             }
-            if (caller != null) service.increasePMFilterCount(caller)
+            if (caller != null) {
+                dataHolder.putPackageArgumentHidingCache(callingUid, targetApp, true)
+                service.increasePMFilterCount(caller)
+            }
             caller != null
         }
 
         if (isHidden) {
             frame.setArgument(packageArgumentIndex, Constants.MISSING_PACKAGE_NAME)
         }
+    }
+
+    inline fun cachePackageArgumentHidingResult(
+        frame: EmulatedStackFrame,
+        hookData: HookData,
+        packageArgumentIndex: Int,
+        findCallingUid: () -> Int?,
+    ) {
+        val callingUid = findCallingUid()
+        if (callingUid == null || callingUid == Constants.UID_SYSTEM) return
+
+        val targetApp = frame.getArgument(packageArgumentIndex) as? String ?: return
+        if (targetApp == Constants.MISSING_PACKAGE_NAME) return
+
+        dataHolder.putPackageArgumentHidingCache(
+            callingUid,
+            targetApp,
+            hookData.result == null,
+        )
     }
 
     inline fun applyPackageHidingLambda(

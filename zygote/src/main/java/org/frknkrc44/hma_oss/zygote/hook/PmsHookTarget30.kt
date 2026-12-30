@@ -16,18 +16,27 @@ class PmsHookTarget30 : PmsHookTarget29N30() {
         super.load()
 
         hooker.apply {
-            hookBefore(
+            hookBeforeNAfter(
                 PACKAGE_MANAGER_SERVICE_CLASS,
                 "getPackageSetting",
-            ) { methodName, frame, _ ->
-                applyPackageArgumentHiding(
-                    methodName,
-                    frame,
-                    1,
-                    { Binder.getCallingUid() },
-                    ::getPackagesForUidLocal,
-                )
-            }
+                hookBefore = { methodName, frame, _ ->
+                    applyPackageArgumentHiding(
+                        methodName,
+                        frame,
+                        1,
+                        { Binder.getCallingUid() },
+                        ::getPackagesForUidLocal,
+                    )
+                },
+                hookAfter = { _, frame, hookData ->
+                    cachePackageArgumentHidingResult(
+                        frame,
+                        hookData,
+                        1,
+                        { Binder.getCallingUid() },
+                    )
+                },
+            )
 
             hookBefore(
                 APPS_FILTER_CLASS,

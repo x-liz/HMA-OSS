@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 class HMAServiceDataHolder {
     companion object {
         private const val MAX_NEGATIVE_UID_CACHE_ENTRIES = 256
+        private const val MAX_ARGUMENT_CACHE_ENTRIES = 512
     }
 
     private val filterCountLock = Any()
@@ -19,6 +20,8 @@ class HMAServiceDataHolder {
     )
 
     private val uidHideCache = ConcurrentHashMap<Int, UidEntry>()
+
+    private val uidArgumentCache = ConcurrentHashMap<Int, ConcurrentHashMap<String, Boolean>>()
 
     private val uidPackagesCache = ConcurrentHashMap<Int, Array<String>>()
 
@@ -70,8 +73,20 @@ class HMAServiceDataHolder {
         entry.queries[query] = shouldHide
     }
 
+    fun getPackageArgumentHidingCache(uid: Int, query: String): Boolean? =
+        uidArgumentCache[uid]?.get(query)
+
+    fun putPackageArgumentHidingCache(uid: Int, query: String, shouldHide: Boolean) {
+        val cache = uidArgumentCache.computeIfAbsent(uid) { ConcurrentHashMap() }
+        if (cache.size >= MAX_ARGUMENT_CACHE_ENTRIES && !cache.containsKey(query)) {
+            cache.clear()
+        }
+        cache[query] = shouldHide
+    }
+
     fun clearUidCache() {
         uidHideCache.clear()
+        uidArgumentCache.clear()
         uidPackagesCache.clear()
     }
 
