@@ -1,6 +1,6 @@
 package org.frknkrc44.hma_oss.zygote.service
 
-import icu.nullptr.hidemyapplist.common.CollectionUtils.removeIf
+import icu.nullptr.hidemyapplist.common.CollectionUtils.removeIfWithCount
 import icu.nullptr.hidemyapplist.common.FilterHolder
 import icu.nullptr.hidemyapplist.common.PresetCache
 import icu.nullptr.hidemyapplist.common.RiskyPackageUtils
@@ -132,7 +132,7 @@ class HMAServiceDataHolder {
     val totalFilterCount get() = synchronized(filterCountLock) { filterHolder.totalCount }
 
     fun removeFilterCountsNotIn(keys: Collection<String>) = synchronized(filterCountLock) {
-        filterHolder.filterCounts.removeIf { key, _ -> !keys.contains(key) }
+        filterHolder.filterCounts.removeIfWithCount { key, _ -> !keys.contains(key) }
     }
 
     fun clearFilterCounts() = synchronized(filterCountLock) {
@@ -155,5 +155,5 @@ class HMAServiceDataHolder {
     }
 
     fun removeUidFromPackageCache(packageName: String) =
-        uidPackagesCache.removeIf { _, packages -> packageName in packages }
+        uidPackagesCache.removeIfWithCount { _, packages -> packageName in packages }
 }
