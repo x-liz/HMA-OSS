@@ -4,11 +4,13 @@ import android.annotation.SuppressLint
 import android.os.Binder
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.v7878.unsafe.invoke.EmulatedStackFrame
 import icu.nullptr.hidemyapplist.common.OSUtils
 import org.frknkrc44.hma_oss.zygote.util.CollectionUtils.firstOrNullWithType
 import org.frknkrc44.hma_oss.zygote.util.PackageSettingsUtils.getPackageName
 import org.frknkrc44.hma_oss.zygote.util.ZLUtils.dumpArgs
 import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgument
+import org.frknkrc44.hma_oss.zygote.util.ZLUtils.setArgument
 import org.frknkrc44.hma_oss.zygote.util.ZygoteConstants.APPS_FILTER_IMPL_CLASS
 import org.frknkrc44.hma_oss.zygote.util.ZygoteConstants.COMPUTER_ENGINE_CLASS
 
@@ -23,14 +25,15 @@ open class PmsHookTarget33 : PmsHookTargetBase() {
             hookBefore(
                 COMPUTER_ENGINE_CLASS,
                 "getPackagesForUid",
-            ) { _, frame, hookData ->
-                val snapshot = dataHolder.getUidHidingSnapshot()
-                if (snapshot.isEmpty) return@hookBefore
+            ) { _, frame, _ ->
+                replaceHiddenUidArgument(frame)
+            }
 
-                val targetUid = frame.getArgument(1) as? Int ?: return@hookBefore
-                if (snapshot.isHidden(Binder.getCallingUid(), targetUid)) {
-                    hookData.result = null
-                }
+            hookBefore(
+                COMPUTER_ENGINE_CLASS,
+                "getNameForUid",
+            ) { _, frame, _ ->
+                replaceHiddenUidArgument(frame)
             }
 
             // Samsung related fix
@@ -172,5 +175,14 @@ open class PmsHookTarget33 : PmsHookTargetBase() {
                 )
             }
         }
+    }
+
+    private fun replaceHiddenUidArgument(frame: EmulatedStackFrame) {
+        val snapshot = dataHolder.getUidHidingSnapshot()
+        if (snapshot.isEmpty) return
+
+        val targetUid = frame.getArgument(1) as? Int ?: return
+        val fakeUid = snapshot.getReplacementUid(Binder.getCallingUid(), targetUid) ?: return
+        frame.setArgument(1, fakeUid)
     }
 }

@@ -8,25 +8,32 @@ import java.util.concurrent.ConcurrentHashMap
 
 class UidHidingSnapshot internal constructor(
     private val hiddenByCallerUid: Map<Int, LongArray>,
+    private val fakeUidByUserId: Map<Int, Int>,
 ) {
     companion object {
         internal const val PER_USER_RANGE = 100_000
+        internal const val FIRST_APPLICATION_UID = 10_000
+        internal const val LAST_APPLICATION_UID = 19_999
         internal const val BITMAP_WORDS = (PER_USER_RANGE + 63) ushr 6
 
-        val EMPTY = UidHidingSnapshot(emptyMap())
+        val EMPTY = UidHidingSnapshot(emptyMap(), emptyMap())
     }
 
     val isEmpty: Boolean get() = hiddenByCallerUid.isEmpty()
 
-    fun isHidden(callingUid: Int, targetUid: Int): Boolean {
-        if (callingUid / PER_USER_RANGE != targetUid / PER_USER_RANGE) return false
+    fun getReplacementUid(callingUid: Int, targetUid: Int): Int? {
+        val callingUserId = callingUid / PER_USER_RANGE
+        if (callingUserId != targetUid / PER_USER_RANGE) return null
 
-        val bitmap = hiddenByCallerUid[callingUid] ?: return false
+        val bitmap = hiddenByCallerUid[callingUid] ?: return null
         val appId = targetUid % PER_USER_RANGE
         val wordIndex = appId ushr 6
+        if (wordIndex >= bitmap.size) return null
 
         val mask = 1L shl (appId and 63)
-        return wordIndex < bitmap.size && (bitmap[wordIndex] and mask) != 0L
+        if ((bitmap[wordIndex] and mask) == 0L) return null
+
+        return fakeUidByUserId[callingUserId]
     }
 }
 

@@ -643,8 +643,10 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
             }
 
             val hiddenByCallerUid = HashMap<Int, LongArray>()
+            val fakeUidByUserId = HashMap<Int, Int>()
+            val userIds = binderLocalScope { UserManagerUtils.userIds }
 
-            for (userId in UserManagerUtils.userIds) {
+            for (userId in userIds) {
                 val apps = binderLocalScope {
                     pms.getInstalledApplicationsCompat(0L, userId)
                 }
@@ -654,6 +656,8 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
                     val packageName = app.packageName ?: continue
                     packagesByUid.getOrPut(app.uid) { mutableListOf() }.add(packageName)
                 }
+
+                val fakeUid = findUnusedUid(userId, packagesByUid.keys)
 
                 for ((callerUid, uidPackages) in packagesByUid) {
                     val callerPackages = uidPackages.filter { it in config.scope }
@@ -679,16 +683,28 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
                         hasHiddenTarget = true
                     }
 
-                    if (hasHiddenTarget) {
+                    if (hasHiddenTarget && fakeUid != null) {
                         hiddenByCallerUid[callerUid] = bitmap
+                        fakeUidByUserId[userId] = fakeUid
                     }
                 }
             }
 
-            dataHolder.setUidHidingSnapshot(UidHidingSnapshot(hiddenByCallerUid))
+            dataHolder.setUidHidingSnapshot(UidHidingSnapshot(hiddenByCallerUid, fakeUidByUserId))
         } catch (cause: Throwable) {
             logE(TAG, cause) { "Failed to rebuild UID hiding snapshot" }
         }
+    }
+
+    private fun findUnusedUid(userId: Int, usedUids: Set<Int>): Int? {
+        val uidOffset = userId * UidHidingSnapshot.PER_USER_RANGE
+
+        for (appId in UidHidingSnapshot.LAST_APPLICATION_UID downTo UidHidingSnapshot.FIRST_APPLICATION_UID) {
+            val uid = uidOffset + appId
+            if (uid !in usedUids) return uid
+        }
+
+        return null
     }
 
     private fun writeConfig(json: String, lock: Boolean = true) {
