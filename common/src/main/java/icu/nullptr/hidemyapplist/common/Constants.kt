@@ -7,6 +7,7 @@ object Constants {
     const val GMS_PACKAGE_NAME = "com.google.android.gms"
     const val GSF_PACKAGE_NAME = "com.google.android.gsf"
     const val VENDING_PACKAGE_NAME = "com.android.vending"
+    const val MISSING_PACKAGE_NAME = "org.frknkrc44.hma_oss.nonexistent"
     const val TRANSLATE_URL = "https://crowdin.com/project/frknkrc44-hma-oss"
 
     const val UID_SYSTEM = 1000

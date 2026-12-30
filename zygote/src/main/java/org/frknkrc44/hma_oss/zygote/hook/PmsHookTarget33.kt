@@ -64,35 +64,33 @@ open class PmsHookTarget33 : PmsHookTargetBase() {
                 }
             }
 
-            hookAfter(
+            hookBefore(
                 COMPUTER_ENGINE_CLASS,
                 "getPackageInfoInternal",
-            ) { methodName, frame, hookData ->
+            ) { methodName, frame, _ ->
                 val args = frame.dumpArgs()
 
-                applyPackageHiding(
+                applyPackageArgumentHiding(
                     methodName,
-                    hookData,
-                    { args.firstOrNullWithType() },
+                    frame,
+                    1,
                     { args.firstOrNullWithType() },
                     ::getPackagesForUidLocal,
-                    null,
                 )
             }
 
-            hookAfter(
+            hookBefore(
                 COMPUTER_ENGINE_CLASS,
                 "getApplicationInfoInternal",
-            ) { methodName, frame, hookData ->
+            ) { methodName, frame, _ ->
                 val args = frame.dumpArgs()
 
-                applyPackageHiding(
+                applyPackageArgumentHiding(
                     methodName,
-                    hookData,
-                    { args.firstOrNullWithType() },
+                    frame,
+                    1,
                     { args.firstOrNullWithType() },
                     ::getPackagesForUidLocal,
-                    null,
                 )
             }
 

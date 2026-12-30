@@ -17,56 +17,52 @@ class PmsHookTarget31 : PmsHookTargetBase() {
             hookBefore(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getPackageSetting",
-            ) { methodName, frame, hookData ->
-                applyPackageHiding(
+            ) { methodName, frame, _ ->
+                applyPackageArgumentHiding(
                     methodName,
-                    hookData,
+                    frame,
+                    1,
                     { Binder.getCallingUid() },
-                    { frame.getArgument(1) as? String },
                     ::getPackagesForUidLocal,
-                    null,
                 )
             }
 
             hookBefore(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getPackageSettingInternal",
-            ) { methodName, frame, hookData ->
-                applyPackageHiding(
+            ) { methodName, frame, _ ->
+                applyPackageArgumentHiding(
                     methodName,
-                    hookData,
+                    frame,
+                    1,
                     { frame.getArgument(2) as? Int },
-                    { frame.getArgument(1) as? String },
                     ::getPackagesForUidLocal,
-                    null,
                 )
             }
 
-            hookAfter(
+            hookBefore(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getPackageInfoInternal",
-            ) { methodName, frame, hookData ->
-                applyPackageHiding(
+            ) { methodName, frame, _ ->
+                applyPackageArgumentHiding(
                     methodName,
-                    hookData,
+                    frame,
+                    1,
                     { frame.getArgument(4) as? Int },
-                    { frame.getArgument(1) as? String },
                     ::getPackagesForUidLocal,
-                    null,
                 )
             }
 
-            hookAfter(
+            hookBefore(
                 PMS_COMPUTER_TRACKER_CLASS,
                 "getApplicationInfoInternal",
-            ) { methodName, frame, hookData ->
-                applyPackageHiding(
+            ) { methodName, frame, _ ->
+                applyPackageArgumentHiding(
                     methodName,
-                    hookData,
+                    frame,
+                    1,
                     { frame.getArgument(3) as? Int },
-                    { frame.getArgument(1) as? String },
                     ::getPackagesForUidLocal,
-                    null,
                 )
             }
 

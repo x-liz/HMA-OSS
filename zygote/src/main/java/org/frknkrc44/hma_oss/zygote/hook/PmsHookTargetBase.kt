@@ -1,10 +1,13 @@
 package org.frknkrc44.hma_oss.zygote.hook
 
+import com.v7878.unsafe.invoke.EmulatedStackFrame
 import icu.nullptr.hidemyapplist.common.Constants
 import org.frknkrc44.hma_oss.zygote.service.HookData
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logD
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logV
+import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgument
+import org.frknkrc44.hma_oss.zygote.util.ZLUtils.setArgument
 import java.util.concurrent.atomic.AtomicReference
 
 abstract class PmsHookTargetBase : IFrameworkHook {
@@ -26,6 +29,37 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         findTargetApp,
         findCallingApps,
     ) { valueForHiding }
+
+    inline fun applyPackageArgumentHiding(
+        methodName: String,
+        frame: EmulatedStackFrame,
+        packageArgumentIndex: Int,
+        findCallingUid: () -> Int?,
+        findCallingApps: (Int) -> Array<String>?,
+    ) {
+        val callingUid = findCallingUid()
+        if (callingUid == null || callingUid == Constants.UID_SYSTEM) return
+
+        val targetApp = frame.getArgument(packageArgumentIndex) as? String ?: return
+        logV(TAG) { "@$methodName incoming query: $callingUid => $targetApp" }
+        if (dataHolder.shouldHideFromUid(callingUid, targetApp) == true) {
+            frame.setArgument(packageArgumentIndex, Constants.MISSING_PACKAGE_NAME)
+            service.increasePMFilterCount(callingUid)
+            logD(TAG) { "@$methodName caller cache: $callingUid, target: $targetApp" }
+            return
+        }
+
+        val callingApps = findCallingApps(callingUid)
+        val caller = callingApps?.firstOrNull { service.shouldHide(it, targetApp) }
+        if (caller != null) {
+            logD(TAG) { "@$methodName caller: $callingUid $caller, target: $targetApp" }
+            frame.setArgument(packageArgumentIndex, Constants.MISSING_PACKAGE_NAME)
+            val last = lastFilteredApp.getAndSet(caller)
+            if (last != caller) logI(TAG) { "@$methodName: query from $caller" }
+            dataHolder.putShouldHideUidCache(callingUid, caller, targetApp)
+            service.increasePMFilterCount(caller)
+        }
+    }
 
     inline fun applyPackageHidingLambda(
         methodName: String,
