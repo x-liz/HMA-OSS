@@ -20,6 +20,19 @@ open class PmsHookTarget33 : PmsHookTargetBase() {
     @Suppress("UNCHECKED_CAST")
     override fun load() {
         hooker.apply {
+            hookBefore(
+                COMPUTER_ENGINE_CLASS,
+                "getPackagesForUid",
+            ) { _, frame, hookData ->
+                val snapshot = dataHolder.getUidHidingSnapshot()
+                if (snapshot.isEmpty) return@hookBefore
+
+                val targetUid = frame.getArgument(1) as? Int ?: return@hookBefore
+                if (snapshot.isHidden(Binder.getCallingUid(), targetUid)) {
+                    hookData.result = null
+                }
+            }
+
             // Samsung related fix
             if (OSUtils.isSamsung()) {
                 hookAfter(

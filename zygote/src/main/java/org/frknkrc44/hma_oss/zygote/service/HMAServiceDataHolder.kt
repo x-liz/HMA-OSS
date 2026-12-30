@@ -6,6 +6,30 @@ import icu.nullptr.hidemyapplist.common.PresetCache
 import icu.nullptr.hidemyapplist.common.RiskyPackageUtils
 import java.util.concurrent.ConcurrentHashMap
 
+class UidHidingSnapshot internal constructor(
+    private val hiddenByCallerUid: Map<Int, LongArray>,
+) {
+    companion object {
+        internal const val PER_USER_RANGE = 100_000
+        internal const val BITMAP_WORDS = (PER_USER_RANGE + 63) ushr 6
+
+        val EMPTY = UidHidingSnapshot(emptyMap())
+    }
+
+    val isEmpty: Boolean get() = hiddenByCallerUid.isEmpty()
+
+    fun isHidden(callingUid: Int, targetUid: Int): Boolean {
+        if (callingUid / PER_USER_RANGE != targetUid / PER_USER_RANGE) return false
+
+        val bitmap = hiddenByCallerUid[callingUid] ?: return false
+        val appId = targetUid % PER_USER_RANGE
+        val wordIndex = appId ushr 6
+
+        val mask = 1L shl (appId and 63)
+        return wordIndex < bitmap.size && (bitmap[wordIndex] and mask) != 0L
+    }
+}
+
 class HMAServiceDataHolder {
     companion object {
         private const val MAX_NEGATIVE_UID_CACHE_ENTRIES = 256
@@ -26,12 +50,21 @@ class HMAServiceDataHolder {
     private val uidPackagesCache = ConcurrentHashMap<Int, Array<String>>()
 
     @Volatile
+    private var uidHidingSnapshot = UidHidingSnapshot.EMPTY
+
+    @Volatile
     var presetCache = PresetCache()
         internal set
 
     @Volatile
     var filterHolder = FilterHolder()
         internal set
+
+    fun getUidHidingSnapshot() = uidHidingSnapshot
+
+    fun setUidHidingSnapshot(snapshot: UidHidingSnapshot) {
+        uidHidingSnapshot = snapshot
+    }
 
     fun addIntoPresetCache(preset: String, packageName: String): Boolean {
         var returnedValue = false
@@ -111,7 +144,9 @@ class HMAServiceDataHolder {
     ) {
         if (caller == null || amount < 1) return
 
-        synchronized(filterCountLock) {
+        val shouldWrite = synchronized(filterCountLock) {
+            val totalBefore = filterHolder.totalCount
+
             if (!filterHolder.filterCounts.containsKey(caller)) {
                 filterHolder.filterCounts[caller] = FilterHolder.FilterCount()
             }
@@ -124,9 +159,11 @@ class HMAServiceDataHolder {
                 FilterHolder.FilterType.SETTINGS -> filterCount.settingsCount += amount
                 FilterHolder.FilterType.OTHERS -> filterCount.othersCount += amount
             }
+
+            filterHolder.totalCount / 100 > totalBefore / 100
         }
 
-        writeFilterCount()
+        if (shouldWrite) writeFilterCount()
     }
 
     val totalFilterCount get() = synchronized(filterCountLock) { filterHolder.totalCount }

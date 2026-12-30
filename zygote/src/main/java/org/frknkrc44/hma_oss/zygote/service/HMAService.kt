@@ -77,6 +77,8 @@ import java.io.IOException
 import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.Path
 import kotlin.random.Random
@@ -113,6 +115,9 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
     private val presetCacheLock = Any()
     private val configLock = Any()
     private val loggerLock = Any()
+
+    private val filterCountWriteExecutor = Executors.newSingleThreadExecutor()
+    private val filterCountWriteScheduled = AtomicBoolean(false)
     val systemApps = mutableSetOf<String>()
     private val frameworkHooks = mutableSetOf<IFrameworkHook>()
     internal var appUid = 0
@@ -376,27 +381,27 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
     }
 
     fun increasePMFilterCount(callingUid: Int?, amount: Int = 1) = dataHolder.increaseFilterCount(
-        callingUid, amount, FilterHolder.FilterType.PACKAGE_MANAGER, ::writeFilterCount
+        callingUid, amount, FilterHolder.FilterType.PACKAGE_MANAGER, ::scheduleFilterCountWrite
     )
 
     fun increasePMFilterCount(caller: String?, amount: Int = 1) = dataHolder.increaseFilterCount(
-        caller, amount, FilterHolder.FilterType.PACKAGE_MANAGER, ::writeFilterCount
+        caller, amount, FilterHolder.FilterType.PACKAGE_MANAGER, ::scheduleFilterCountWrite
     )
 
     fun increaseALFilterCount(caller: String?, amount: Int = 1) = dataHolder.increaseFilterCount(
-        caller, amount, FilterHolder.FilterType.ACTIVITY_LAUNCH, ::writeFilterCount
+        caller, amount, FilterHolder.FilterType.ACTIVITY_LAUNCH, ::scheduleFilterCountWrite
     )
 
     fun increaseInstallerFilterCount(caller: String?, amount: Int = 1) = dataHolder.increaseFilterCount(
-        caller, amount, FilterHolder.FilterType.INSTALLER, ::writeFilterCount
+        caller, amount, FilterHolder.FilterType.INSTALLER, ::scheduleFilterCountWrite
     )
 
     fun increaseSettingsFilterCount(caller: String?, amount: Int = 1) = dataHolder.increaseFilterCount(
-        caller, amount, FilterHolder.FilterType.SETTINGS, ::writeFilterCount
+        caller, amount, FilterHolder.FilterType.SETTINGS, ::scheduleFilterCountWrite
     )
 
     fun increaseOthersFilterCount(caller: String?, amount: Int = 1) = dataHolder.increaseFilterCount(
-        caller, amount, FilterHolder.FilterType.OTHERS, ::writeFilterCount
+        caller, amount, FilterHolder.FilterType.OTHERS, ::scheduleFilterCountWrite
     )
 
     fun getConfig() = config.get()!!
@@ -616,6 +621,76 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         }
     }
 
+    private fun scheduleFilterCountWrite() {
+        if (!ensureManagerWorkModeOK()) return
+        if (!filterCountWriteScheduled.compareAndSet(false, true)) return
+
+        filterCountWriteExecutor.execute {
+            try {
+                writeFilterCount(true)
+            } finally {
+                filterCountWriteScheduled.set(false)
+            }
+        }
+    }
+
+    private fun rebuildUidHidingSnapshot() {
+        try {
+            val config = getConfig()
+            if (config.scope.isEmpty()) {
+                dataHolder.setUidHidingSnapshot(UidHidingSnapshot.EMPTY)
+                return
+            }
+
+            val hiddenByCallerUid = HashMap<Int, LongArray>()
+
+            for (userId in UserManagerUtils.userIds) {
+                val apps = binderLocalScope {
+                    pms.getInstalledApplicationsCompat(0L, userId)
+                }
+
+                val packagesByUid = HashMap<Int, MutableList<String>>()
+                for (app in apps) {
+                    val packageName = app.packageName ?: continue
+                    packagesByUid.getOrPut(app.uid) { mutableListOf() }.add(packageName)
+                }
+
+                for ((callerUid, uidPackages) in packagesByUid) {
+                    val callerPackages = uidPackages.filter { it in config.scope }
+                    if (callerPackages.isEmpty()) continue
+
+                    val bitmap = LongArray(UidHidingSnapshot.BITMAP_WORDS)
+                    var hasHiddenTarget = false
+
+                    for ((targetUid, targetPackages) in packagesByUid) {
+                        val allTargetPackagesHidden = targetPackages.all { targetPackage ->
+                            callerPackages.any { callerPackage ->
+                                shouldHide(callerPackage, targetPackage)
+                            }
+                        }
+
+                        if (!allTargetPackagesHidden) continue
+
+                        val targetAppId = targetUid % UidHidingSnapshot.PER_USER_RANGE
+                        if (targetAppId !in 1 until UidHidingSnapshot.PER_USER_RANGE) continue
+
+                        val wordIndex = targetAppId ushr 6
+                        bitmap[wordIndex] = bitmap[wordIndex] or (1L shl (targetAppId and 63))
+                        hasHiddenTarget = true
+                    }
+
+                    if (hasHiddenTarget) {
+                        hiddenByCallerUid[callerUid] = bitmap
+                    }
+                }
+            }
+
+            dataHolder.setUidHidingSnapshot(UidHidingSnapshot(hiddenByCallerUid))
+        } catch (cause: Throwable) {
+            logE(TAG, cause) { "Failed to rebuild UID hiding snapshot" }
+        }
+    }
+
     private fun writeConfig(json: String, lock: Boolean = true) {
         if (!ensureManagerWorkModeOK()) return
 
@@ -658,6 +733,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
 
             // remove filter counts for apps if they are not in config
             dataHolder.removeFilterCountsNotIn(newConfig.scope.keys)
+            rebuildUidHidingSnapshot()
 
             logD(TAG) { "Config synced" }
         } catch (cause: Throwable) {
@@ -777,6 +853,8 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
                 }
             }
         }
+
+        rebuildUidHidingSnapshot()
     }
 
     override fun getPackagesForPreset(presetName: String) =
@@ -845,6 +923,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         }
 
         writePresetCache()
+        rebuildUidHidingSnapshot()
     }
 
     fun writePresetCache() = synchronized(presetCacheLock) {
@@ -977,6 +1056,8 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
             writeConfig(getConfig().copy(
                 configVersion = BuildConfig.CONFIG_VERSION).toString(), false)
         }
+
+        rebuildUidHidingSnapshot()
 
         logI(TAG) { "Config loaded" }
     }
