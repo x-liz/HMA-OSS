@@ -41,8 +41,18 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         if (callingUid == null || callingUid == Constants.UID_SYSTEM) return
 
         val targetApp = frame.getArgument(packageArgumentIndex) as? String ?: return
+        if (isPackageArgumentHidden(callingUid, targetApp, findCallingApps)) {
+            frame.setArgument(packageArgumentIndex, Constants.MISSING_PACKAGE_NAME)
+        }
+    }
+
+    inline fun isPackageArgumentHidden(
+        callingUid: Int,
+        targetApp: String,
+        findCallingApps: (Int) -> Array<String>?,
+    ): Boolean {
         val cached = dataHolder.getPackageArgumentHidingCache(callingUid, targetApp)
-        val isHidden = cached ?: run {
+        return cached ?: run {
             val caller = findCallingApps(callingUid)?.firstOrNull {
                 service.shouldHide(it, targetApp)
             }
@@ -51,10 +61,6 @@ abstract class PmsHookTargetBase : IFrameworkHook {
                 service.increasePMFilterCount(caller)
             }
             caller != null
-        }
-
-        if (isHidden) {
-            frame.setArgument(packageArgumentIndex, Constants.MISSING_PACKAGE_NAME)
         }
     }
 
